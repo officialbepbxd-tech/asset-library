@@ -313,6 +313,20 @@
     position:relative;background:var(--bg-soft);cursor:pointer;
     border:1px solid var(--border);
   }
+  /* 선택 삭제 모드 */
+  .card-check{position:absolute;top:10px;left:10px;width:26px;height:26px;border-radius:50%;
+    background:rgba(255,255,255,.9);border:2px solid #c4c4cc;color:#fff;font-size:15px;font-weight:700;
+    display:none;align-items:center;justify-content:center;z-index:6;pointer-events:none}
+  body.selectmode .card-check{display:flex}
+  body.selectmode .card{cursor:pointer}
+  .card.sel{outline:3px solid var(--accent);outline-offset:-3px}
+  .card.sel .card-check{background:var(--accent);border-color:var(--accent)}
+  #selectBar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:400;
+    display:none;align-items:center;gap:14px;background:#1e293b;color:#fff;
+    padding:12px 20px;border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:14px;font-weight:600}
+  #selectBar button{border:0;border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer}
+  #selectBar .del{background:#ef4444;color:#fff}
+  #selectBar .cancel{background:rgba(255,255,255,.15);color:#fff}
   .card img{display:block;width:100%;height:auto;transition:.3s ease}
   .card:hover img{transform:scale(1.03)}
   .card .overlay{
@@ -644,6 +658,17 @@
   <div class="meta">
     <h1 id="metaTitle">전체 에셋</h1>
     <div class="count" id="metaCount"></div>
+    <button id="selectToggle" onclick="toggleSelectMode()" style="display:none;margin-left:auto;border:1px solid #f0c9c9;background:var(--bg-soft);color:#c0392b;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer">선택 삭제</button>
+    <select id="sortSel" onchange="setSort(this.value)" style="border:1px solid var(--border);background:var(--bg-soft);color:var(--fg);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer">
+      <option value="new">최신순</option>
+      <option value="old">오래된순</option>
+      <option value="name">이름순</option>
+    </select>
+  </div>
+  <div id="selectBar">
+    <span id="selCount">0개 선택</span>
+    <button class="del" onclick="bulkDeleteSelected()">삭제</button>
+    <button class="cancel" onclick="exitSelectMode()">취소</button>
   </div>
 
   <div class="grid-wrap">
@@ -840,6 +865,7 @@
               링크 복사
             </button>
           </div>
+          <button class="btn" id="mPin" style="display:none;justify-content:center">상단 고정 (관리자)</button>
           <button class="btn" id="mDelete" style="display:none;color:#c0392b;border-color:#f0c9c9;justify-content:center">이 에셋 삭제 (관리자)</button>
         </div>
       </div>
@@ -879,7 +905,7 @@
 const DB_NAME='assetLibraryDB', STORE='assets', DB_VER=1;
 let db=null;
 let ASSETS=[];          // in-memory list
-let state={ q:'', cat:'전체', tag:null, view:'home' };
+let state={ q:'', cat:'전체', tag:null, view:'home', sort:'new' };
 let FAVS=new Set(JSON.parse(localStorage.getItem('al_favs')||'[]'));
 let pending=[];         // files staged for upload
 let editingId=null;
@@ -948,8 +974,9 @@ async function loadSupabase(){
   const base='id,title,description,file_type,file_url,thumbnail_url,file_url_light,download_count,created_at,color_palette,categories(name,slug,icon),asset_tags(tags(name))';
   const H=SUPA_H; // 로그인 사용자 토큰 사용
   const mkurl=sel=>`${SUPA_URL}/rest/v1/assets?select=${encodeURIComponent(sel)}&order=created_at.desc&limit=2000`;
-  // view_count 컬럼이 있으면 함께, 없으면(=SQL 미실행) 자동으로 빼고 재시도
-  let r=await fetch(mkurl(base+',view_count'),{headers:H});
+  // 선택 컬럼(view_count, pinned)이 있으면 함께, 없으면(=SQL 미실행) 자동으로 빼고 재시도
+  let r=await fetch(mkurl(base+',view_count,pinned'),{headers:H});
+  if(!r.ok) r=await fetch(mkurl(base+',view_count'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base),{headers:H});
   if(!r.ok) throw new Error('supabase '+r.status);
   const rows=await r.json();
@@ -975,6 +1002,7 @@ async function loadSupabase(){
       addedAt:Date.parse(row.created_at)||Date.now(),
       downloads:row.download_count||0,
       views:row.view_count||0,
+      pinned:!!row.pinned,
       source:'supabase'
     };
   });
@@ -1259,7 +1287,7 @@ function buildMarquee(){
   if(pool.length===0){wrap.style.display='none';return;}
   // 최신순에서 골고루 24개
   const pick=[...pool].sort((a,b)=>b.addedAt-a.addedAt).slice(0,24);
-  const item=a=>`<div class="mq-item" onclick="openModal('${a.id}')"><img src="${a.src}" alt="${esc(a.title)}" loading="lazy"/></div>`;
+  const item=a=>`<div class="mq-item" onclick="openModal('${a.id}')"><img src="${a.fullUrl||a.src}" alt="${esc(a.title)}" loading="lazy"/></div>`;
   const html=pick.map(item).join('');
   track.innerHTML=html+html;   // 두 번 이어붙여 seamless 루프
   wrap.style.display='block';
@@ -1275,7 +1303,7 @@ const POPULAR_HIDE=new Set(['water brand','flat design','파란색','line art','
 const CAT_CURATED={
   illust:['사람','오브젝트','차량','지도'],
   proposal:['ppt표지','uiux'],
-  photo:['충전소','휴게소','충전기','낮','밤'],
+  photo:['충전소','휴게소','충전기','행사','낮','밤'],
   ilo:['이모지형','로고형','목업'],
   logo:['워터 로고','3초충전','흑백'],
 };
@@ -1303,6 +1331,7 @@ const SYN_GROUPS=[
   ['낮','주간','day','daytime','daylight'],
   ['밤','야간','night','심야'],
   ['휴게소','고속도로','고속도로휴게소','고속도로 휴게소','service area','rest area','서비스 에어리어'],
+  ['행사','크루','워터크루','임직원','단체','단체사진','다수 인물','세션','발표','프레젠테이션','회의','회의실','세미나','컨퍼런스','event','행사사진'],
   ['이모지형','컬러','color','colored','blue','파랑','파란색','블루'],   // 일로: 색 있는 것
   ['로고형','모노','mono','흑백','black white','단색','흰색','white','화이트'], // 일로: 색 없는 것
   ['uiux','ui ux','ui/ux','핸드폰','모바일','스마트폰','휴대폰','mobile','smartphone','phone','앱','app','화면','screen'],
@@ -1522,8 +1551,14 @@ function filtered(){
     }
     if(state.tag && !tagChipMatch(a, state.tag)) return false;
     return true;
-  }).sort((a,b)=>b.addedAt-a.addedAt);
+  }).sort((a,b)=> (b.pinned?1:0)-(a.pinned?1:0) || (SORTERS[state.sort]||SORTERS.new)(a,b));  // 고정(핀) 우선
 }
+const SORTERS={
+  new:(a,b)=>b.addedAt-a.addedAt,
+  old:(a,b)=>a.addedAt-b.addedAt,
+  name:(a,b)=>String(a.title||'').localeCompare(String(b.title||''),'ko',{numeric:true}),
+};
+function setSort(v){ state.sort=v; render(); }
 
 /* ---------- Build category bar ---------- */
 function buildCats(){
@@ -1556,6 +1591,7 @@ function render(){
   const grid=document.getElementById('grid');
   const empty=document.getElementById('empty');
   refreshBell();
+  const stg=document.getElementById('selectToggle'); if(stg) stg.style.display=adminAuthed?'inline-block':'none'; // 관리자만 선택삭제
   document.getElementById('metaTitle').textContent =
     state.view==='favorites' ? 'Favorites'
     : state.tag?('#'+state.tag)
@@ -1567,7 +1603,8 @@ function render(){
   }
   empty.style.display='none';
   grid.innerHTML=list.map(a=>`
-    <div class="card" onclick="openModal('${a.id}')">
+    <div class="card ${selectMode&&selectedIds.has(a.id)?'sel':''}" onclick="cardClick('${a.id}')">
+      <div class="card-check">✓</div>
       <img src="${a.src}" alt="${esc(a.title)}" loading="lazy"/>
       <button class="ov-fav ${isFav(a.id)?'on':''}" title="좋아요" onclick="event.stopPropagation();toggleFav('${a.id}')">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.7c-.25 0-.5-.09-.69-.26C6.36 16.1 3 13.05 3 9.28 3 6.62 5.02 4.6 7.6 4.6c1.55 0 3.04.72 4 1.94.96-1.22 2.45-1.94 4-1.94 2.58 0 4.6 2.02 4.6 4.68 0 3.77-3.36 6.82-8.31 11.16-.19.17-.44.26-.69.26z"/></svg>
@@ -1842,6 +1879,8 @@ function openModal(id){
   const del=document.getElementById('mDelete');
   del.style.display=adminAuthed?'flex':'none'; // 관리자 로그인 상태에서만
   del.onclick=()=>deleteAssetRemote(id);
+  const pin=document.getElementById('mPin');
+  if(pin){ pin.style.display=adminAuthed?'flex':'none'; pin.textContent=(a.pinned?'상단 고정 해제 (관리자)':'상단 고정 (관리자)'); pin.onclick=()=>togglePin(id); }
   const te=document.getElementById('mTitleEdit'); if(te) te.style.display=adminAuthed?'inline-flex':'none'; // 관리자만 제목 수정
   const rep=document.getElementById('mReplace');
   rep.style.display=adminAuthed?'flex':'none'; // 관리자만 이미지 교체
@@ -1852,6 +1891,33 @@ function openModal(id){
   document.getElementById('modalBg').classList.add('open');
 }
 // 에셋 삭제 (관리자) — Supabase row + tags + storage 파일
+// ===== 선택(다중) 삭제 모드 =====
+let selectMode=false, selectedIds=new Set();
+function cardClick(id){ if(selectMode){ if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id); updateSelectBar(); render(); } else { openModal(id); } }
+function toggleSelectMode(){ selectMode ? exitSelectMode() : enterSelectMode(); }
+function enterSelectMode(){ if(!adminAuthed){ toast('관리자 전용이에요'); return; } selectMode=true; selectedIds.clear(); document.body.classList.add('selectmode'); const t=document.getElementById('selectToggle'); if(t)t.textContent='선택 종료'; updateSelectBar(); render(); }
+function exitSelectMode(){ selectMode=false; selectedIds.clear(); document.body.classList.remove('selectmode'); const t=document.getElementById('selectToggle'); if(t)t.textContent='선택 삭제'; updateSelectBar(); render(); }
+function updateSelectBar(){ const bar=document.getElementById('selectBar'); if(!bar)return; bar.style.display=(selectMode&&selectedIds.size>0)?'flex':'none'; const c=document.getElementById('selCount'); if(c)c.textContent=selectedIds.size+'개 선택'; }
+// DB+Storage에서 에셋 삭제 (확인·새로고침 없이, 반복용)
+async function deleteAssetCore(a){
+  if(!a) return;
+  if(a.source!=='supabase'){ await dbDel(a.id); return; }
+  await fetch(`${SUPA_URL}/rest/v1/asset_tags?asset_id=eq.${a.id}`,{method:'DELETE',headers:SUPA_H});
+  const r=await fetch(`${SUPA_URL}/rest/v1/assets?id=eq.${a.id}`,{method:'DELETE',headers:SUPA_H});
+  if(!r.ok) throw new Error('assets '+r.status);
+  for(const u of [a.fullUrl,a.src]){ const p=u&&u.split('/storage/v1/object/public/')[1]; if(p) fetch(`${SUPA_URL}/storage/v1/object/${p.split('?')[0]}`,{method:'DELETE',headers:SUPA_H}).catch(()=>{}); }
+}
+async function bulkDeleteSelected(){
+  if(!adminAuthed){ toast('관리자 전용이에요'); return; }
+  const ids=[...selectedIds]; if(ids.length===0){ toast('선택된 항목이 없어요'); return; }
+  if(!confirm(ids.length+'개 에셋을 삭제할까요?\n되돌릴 수 없고, 모든 직원에게 반영됩니다.')) return;
+  const st=document.getElementById('metaCount'); let ok=0, fail=0;
+  for(let i=0;i<ids.length;i++){ if(st) st.textContent=`삭제 중… (${i+1}/${ids.length})`; try{ await deleteAssetCore(findA(ids[i])); ok++; }catch(e){ fail++; } }
+  try{ REMOTE=await loadSupabase(); await rebuild(); }catch(e){}
+  exitSelectMode();
+  buildCats();buildTagRow();render();buildMarquee();renderAdminList();
+  toast(`삭제 완료 — 성공 ${ok} / 실패 ${fail}`);
+}
 async function deleteAssetRemote(id){
   const a=findA(id); if(!a)return;
   if(!confirm(`"${a.title}" 에셋을 삭제할까요?\n되돌릴 수 없고, 모든 직원에게 반영됩니다.`))return;
@@ -1869,6 +1935,25 @@ async function deleteAssetRemote(id){
     buildCats();buildTagRow();render();buildMarquee();renderAdminList();
     closeModal(); toast('에셋을 삭제했어요 (모두에게 반영)');
   }catch(e){ toast('삭제 실패: '+e.message); }
+}
+// 상단 고정/해제 (관리자) — Supabase assets.pinned 토글
+async function togglePin(id){
+  const a=findA(id); if(!a) return;
+  if(!adminAuthed){ toast('관리자만 가능해요'); return; }
+  if(a.source!=='supabase'){ toast('이 에셋은 고정을 지원하지 않아요'); return; }
+  const next=!a.pinned;
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/assets?id=eq.${id}`,{method:'PATCH',headers:{...SUPA_H,'content-type':'application/json'},body:JSON.stringify({pinned:next})});
+    if(!r.ok){ const t=(await r.text()); if(/column .*pinned|pinned.* does not exist/i.test(t)) throw new Error('NO_COLUMN'); throw new Error('assets '+r.status+': '+t.slice(0,100)); }
+    a.pinned=next;
+    REMOTE=await loadSupabase(); await rebuild();
+    buildCats();buildTagRow();render();buildMarquee();renderAdminList();
+    const pin=document.getElementById('mPin'); if(pin) pin.textContent=(next?'상단 고정 해제 (관리자)':'상단 고정 (관리자)');
+    toast(next?'상단에 고정했어요 (모두에게 반영)':'고정을 해제했어요');
+  }catch(e){
+    if((e.message||'')==='NO_COLUMN') toast('먼저 Supabase에 pinned 컬럼을 추가해야 해요 (안내 참고)');
+    else toast('고정 실패: '+e.message);
+  }
 }
 // 제목 수정 (관리자) — Supabase assets.title 갱신
 async function editTitle(){
