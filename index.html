@@ -455,6 +455,7 @@
   .ins-card{border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:#fff}
   .ins-card .n{font-size:26px;font-weight:800;letter-spacing:-.02em}
   .ins-card .l{font-size:12px;color:var(--fg-soft);margin-top:3px}
+  .ins-card .l .sub{font-size:11px;opacity:.7;line-height:1.5}
   .ins-h{font-size:13px;font-weight:700;margin:6px 0 12px}
   .ins-sec{border-top:1px solid var(--border);margin-top:6px}
   .ins-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:0;padding:14px 2px;font-size:13px;font-weight:700;color:var(--fg);cursor:pointer}
@@ -1461,6 +1462,36 @@ function pickTag(t){
 function pickCat(c){ closeSearchPanel(); blurSearch(); syncSearch('',''); setCat(c); }
 let lastApplyTs=0; // 태그 적용 직후 뒤늦은 IME compositionend가 값을 덮어쓰는 것 방지
 function applySearch(q){ lastApplyTs=Date.now(); addRecent(q); closeSearchPanel(); syncSearch(q,''); blurSearch(); window.scrollTo({top:document.querySelector('header.top').offsetTop,behavior:'smooth'}); }
+// 검색어 로깅 (입력 후 Enter 시) — search_logs 테이블에 기록, 실패는 조용히 무시
+async function logSearch(raw){
+  const q=String(raw||'').normalize('NFC').trim();
+  if(!q) return;
+  let count=null;
+  try{ if(typeof filtered==='function') count=filtered().length; }catch(_){}
+  try{
+    await fetch(`${SUPA_URL}/rest/v1/search_logs`,{method:'POST',headers:{...SUPA_H,'content-type':'application/json'},body:JSON.stringify({query:q,result_count:count,user_email:USER_EMAIL||null})});
+  }catch(e){}
+}
+// 대시보드 검색어 인사이트 (인기 검색어 / 결과 0건)
+async function loadSearchInsights(){
+  const box=document.getElementById('searchInsights'); if(!box) return;
+  let rows=[];
+  try{ rows=await fetch(`${SUPA_URL}/rest/v1/search_logs?select=query,result_count&order=created_at.desc&limit=3000`,{headers:SUPA_H}).then(r=>r.ok?r.json():[]); }catch(e){ rows=[]; }
+  if(!rows || !rows.length){ box.innerHTML=`<div class="dash-block"><div class="ins-h">검색어 인사이트</div><div style="color:var(--fg-soft);font-size:13px">검색 로그가 쌓이면 여기에 표시돼요.</div></div>`; return; }
+  const norm=s=>String(s||'').normalize('NFC').trim().toLowerCase();
+  const cnt=new Map(), zero=new Map();
+  rows.forEach(r=>{ const q=norm(r.query); if(!q) return; cnt.set(q,(cnt.get(q)||0)+1); if(r.result_count===0) zero.set(q,(zero.get(q)||0)+1); });
+  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const topZero=[...zero.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const maxT=Math.max(1,...top.map(t=>t[1]));
+  const maxZ=Math.max(1,...topZero.map(t=>t[1]));
+  const bar=(n,c,mx)=>`<div class="ins-bar"><span class="nm">${esc(n)}</span><span class="track"><span class="fill" style="width:${Math.round(c/mx*100)}%"></span></span><span class="ct">${c}</span></div>`;
+  box.innerHTML=`
+    <div class="dash-cols">
+      <div class="dash-block"><div class="ins-h">인기 검색어 TOP 10 <span style="font-weight:400;color:var(--fg-soft);font-size:12px">— 실제 수요</span></div>${top.map(([n,c])=>bar(n,c,maxT)).join('')}</div>
+      <div class="dash-block"><div class="ins-h">결과 0건 검색어 <span style="font-weight:400;color:var(--fg-soft);font-size:12px">— 만들어야 할 에셋 신호</span></div>${topZero.length?topZero.map(([n,c])=>bar(n,c,maxZ)).join(''):'<div style="color:var(--fg-soft);font-size:13px">없음 👍</div>'}</div>
+    </div>`;
+}
 
 /* ---------- Search sync (hero <-> sticky) ---------- */
 let searchRenderTimer;
@@ -1487,7 +1518,7 @@ async function init(){
   heroEl.addEventListener('input',e=>{ if(e.isComposing)return; heroInput(); });
   heroEl.addEventListener('compositionend',heroInput);
   heroEl.addEventListener('focus',renderHeroPanel);
-  heroEl.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applySearch(heroEl.value);} });
+  heroEl.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applySearch(heroEl.value);logSearch(heroEl.value);} });
 
   // 1) 로컬 먼저 표시 (즉시) — 단, 샘플(더미) 에셋은 로딩 중 화면에 표시하지 않음(빈 화면 유지)
   const local=await dbAll();
@@ -1869,7 +1900,7 @@ function stickyInput(){ if(Date.now()-lastApplyTs<500){ searchEl.value=state.q; 
 searchEl.addEventListener('input',e=>{ if(e.isComposing)return; stickyInput(); });
 searchEl.addEventListener('compositionend',stickyInput);
 searchEl.addEventListener('focus',renderSearchPanel);
-searchEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applySearch(searchEl.value);}});
+searchEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applySearch(searchEl.value);logSearch(searchEl.value);}});
 document.getElementById('clearBtn').onclick=()=>{syncSearch('','');document.getElementById('clearBtn').style.display='none';searchEl.focus();renderSearchPanel();};
 // 드롭다운 항목 클릭 위임 — pointerdown(가장 이른 시점, 조합 확정 전)에 잡아 리렌더로 항목이 바뀌기 전에 처리
 let lastPickTs=0;
@@ -2236,27 +2267,37 @@ function openDashboard(){
 }
 function renderDashboard(){
   const el=document.getElementById('dashBody'); if(!el)return;
-  const cats=allCats(), tags=tagCountList();
+  const cats=allCats();
   const dl=ASSETS.reduce((s,a)=>s+(a.downloads||0),0);
   const vw=ASSETS.reduce((s,a)=>s+(a.views||0),0);
   const maxCat=Math.max(1,...cats.map(c=>c[1]));
-  const topT=tags.slice(0,15), maxT=Math.max(1,...topT.map(t=>t[1]));
   const topDl=[...ASSETS].filter(a=>(a.downloads||0)>0).sort((a,b)=>b.downloads-a.downloads).slice(0,8);
+  const topVw=[...ASSETS].filter(a=>(a.views||0)>0).sort((a,b)=>b.views-a.views).slice(0,8);
+  const used=ASSETS.filter(a=>(a.downloads||0)>0).length;
+  const total=ASSETS.length||1;
+  const util=Math.round(used/total*1000)/10;        // 활용률 %
+  const conv=vw?Math.round(dl/vw*1000)/10:0;         // 조회→다운 전환율 %
   const bar=(n,c,mx)=>`<div class="ins-bar"><span class="nm">${esc(n)}</span><span class="track"><span class="fill" style="width:${Math.round(c/mx*100)}%"></span></span><span class="ct">${c}</span></div>`;
+  const rank=(list,key,empty)=> list.length
+    ? `<div class="dash-rank">`+list.map((a,i)=>`<div class="dr-row" onclick="openModal('${a.id}')"><span class="rk">${i+1}</span><img src="${a.src}" alt="" loading="lazy"/><span class="dr-t">${esc(a.title)}</span><span class="dr-c">${a[key]||0}회</span></div>`).join('')+`</div>`
+    : `<div style="color:var(--fg-soft);font-size:13px">${empty}</div>`;
   el.innerHTML=`
     <div class="ins-cards">
       <div class="ins-card"><div class="n">${ASSETS.length}</div><div class="l">총 에셋</div></div>
       <div class="ins-card"><div class="n" style="color:#0099FF">${vw}</div><div class="l">총 조회수</div></div>
       <div class="ins-card"><div class="n" style="color:#006CB3">${dl}</div><div class="l">총 다운로드</div></div>
     </div>
-    <div class="dash-cols">
-      <div class="dash-block"><div class="ins-h">카테고리 분포</div>${cats.map(([n,c])=>bar(n,c,maxCat)).join('')}</div>
-      <div class="dash-block"><div class="ins-h">인기 태그 Top 15</div>${topT.map(([n,c])=>bar(n,c,maxT)).join('')}</div>
+    <div class="ins-cards">
+      <div class="ins-card"><div class="n" style="color:#1A9E5F">${util}%</div><div class="l">활용률<br><span class="sub">${used}/${total}개 다운로드됨</span></div></div>
+      <div class="ins-card"><div class="n" style="color:#E08A00">${conv}%</div><div class="l">조회→다운 전환율<br><span class="sub">열람 ${vw} → 다운 ${dl}</span></div></div>
     </div>
-    <div class="dash-block"><div class="ins-h">다운로드 상위</div>${
-      topDl.length ? `<div class="dash-rank">`+topDl.map((a,i)=>`<div class="dr-row" onclick="openModal('${a.id}')"><span class="rk">${i+1}</span><img src="${a.src}" alt="" loading="lazy"/><span class="dr-t">${esc(a.title)}</span><span class="dr-c">${a.downloads}회</span></div>`).join('')+`</div>`
-      : '<div style="color:var(--fg-soft);font-size:13px">아직 다운로드 기록이 없어요.</div>'
-    }</div>`;
+    <div class="dash-cols">
+      <div class="dash-block"><div class="ins-h">조회 상위 TOP 8</div>${rank(topVw,'views','아직 조회 기록이 없어요.')}</div>
+      <div class="dash-block"><div class="ins-h">다운로드 상위 TOP 8</div>${rank(topDl,'downloads','아직 다운로드 기록이 없어요.')}</div>
+    </div>
+    <div class="dash-block"><div class="ins-h">카테고리 분포</div>${cats.map(([n,c])=>bar(n,c,maxCat)).join('')}</div>
+    <div id="searchInsights"></div>`;
+  loadSearchInsights();
 }
 
 /* ---------- Insights ---------- */
@@ -2398,7 +2439,7 @@ async function addFiles(files){
 let selectedCats=[];
 const CAT_ORDER=['photo','illust','proposal','icon','ilo','logo'];
 function catPickList(){
-  const names=[...new Set([...(CATEGORIES||[]).map(c=>c.name), ...selectedCats])].filter(Boolean);
+  const names=[...new Set([...(CATEGORIES||[]).map(c=>c.name), ...selectedCats])].filter(n=>n && n!=='미분류');
   names.sort((a,b)=>{const ia=CAT_ORDER.indexOf(a),ib=CAT_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'ko');});
   return names;
 }
