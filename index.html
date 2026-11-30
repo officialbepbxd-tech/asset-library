@@ -996,6 +996,8 @@ async function loadSupabase(){
   const mkurl=sel=>`${SUPA_URL}/rest/v1/assets?select=${encodeURIComponent(sel)}&order=created_at.desc&limit=2000`;
   // 선택 컬럼(view_count, pinned)이 있으면 함께, 없으면(=SQL 미실행) 자동으로 빼고 재시도
   let r=await fetch(mkurl(base+',view_count,pinned,extra_cats'),{headers:H});
+  if(!r.ok) r=await fetch(mkurl(base+',view_count,extra_cats'),{headers:H}); // pinned 없어도 extra_cats 유지
+  if(!r.ok) r=await fetch(mkurl(base+',extra_cats'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base+',view_count,pinned'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base+',view_count'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base),{headers:H});
