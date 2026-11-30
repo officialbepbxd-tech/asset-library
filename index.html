@@ -857,7 +857,8 @@
         <input type="file" id="mReplaceInput" accept="image/*" style="display:none"/>
       </div>
       <div class="info">
-        <div><span class="m-cat" id="mCat"></span></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="m-cat" id="mCat"></span><button class="m-tagedit" id="mCatEdit" style="display:none" onclick="toggleCatEdit()">편집</button></div>
+        <div id="mCatEditBox" style="display:none;margin-top:8px"></div>
         <div style="display:flex;align-items:center;gap:8px">
           <h2 id="mTitle" style="margin:0"></h2>
           <button id="mTitleEdit" title="제목 수정 (관리자)" style="display:none;background:none;border:0;cursor:pointer;color:var(--fg-soft);padding:4px;line-height:0" onclick="editTitle()">
@@ -1934,7 +1935,7 @@ function openModal(id){
   modalId=id;
   document.getElementById('mImg').src=a.fullUrl||a.src;
   document.getElementById('mTitle').textContent=a.title;
-  document.getElementById('mCat').textContent=[a.category,...(a.extraCats||[])].join(' · ');
+  catEditing=false;renderModalCat();
   tagEditing=false;renderModalTags();
   const fileLine=`${(a.ext||'').toUpperCase()||'—'}${a.fileSize?' · '+fmtSize(a.fileSize):''}`;
   document.getElementById('mSpecs').innerHTML=`
@@ -2164,6 +2165,50 @@ async function saveTags(){
   }
 }
 function cancelTags(){tagEditing=false;renderModalTags();}
+
+/* ---------- 모달 카테고리 편집 (관리자) ---------- */
+let catEditing=false, catDraft=[];
+function renderModalCat(){
+  const a=findA(modalId); if(!a) return;
+  const catEl=document.getElementById('mCat');
+  const box=document.getElementById('mCatEditBox');
+  const editBtn=document.getElementById('mCatEdit');
+  if(editBtn) editBtn.style.display=adminAuthed?'inline-block':'none';
+  if(!catEditing){
+    catEl.textContent=[a.category,...(a.extraCats||[])].join(' · ');
+    catEl.style.display='';
+    if(editBtn) editBtn.textContent='편집';
+    if(box){ box.style.display='none'; box.innerHTML=''; }
+    return;
+  }
+  catEl.style.display='none';
+  if(editBtn) editBtn.textContent='닫기';
+  const order=['photo','illust','proposal','icon','ilo','logo'];
+  const names=[...new Set((CATEGORIES||[]).map(c=>c.name))].filter(n=>n && n!=='미분류' && n!==a.category)
+    .sort((x,y)=>{const ix=order.indexOf(x),iy=order.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y,'ko');});
+  box.style.display='block';
+  box.innerHTML=`
+    <div style="font-size:12px;color:var(--fg-soft);margin-bottom:7px">대표: <b>${esc(a.category)}</b> · 추가로 넣을 카테고리를 선택하세요</div>
+    <div class="catpick" style="margin-bottom:10px">${names.map(n=>`<button type="button" class="catpick-chip${catDraft.includes(n)?' on':''}" onclick="toggleCatDraft('${esc(n)}')">${esc(n)}</button>`).join('')||'<span style="color:var(--fg-soft);font-size:12px">추가 가능한 카테고리가 없어요</span>'}</div>
+    <div style="display:flex;gap:8px"><button class="btn primary" style="padding:7px 16px;font-size:13px" onclick="saveModalCats()">저장</button><button class="btn" style="padding:7px 16px;font-size:13px" onclick="cancelCatEdit()">취소</button></div>`;
+}
+function toggleCatEdit(){ if(!adminAuthed){toast('관리자만 카테고리를 수정할 수 있어요');return;} const a=findA(modalId); if(!a)return; catEditing=!catEditing; catDraft=[...(a.extraCats||[])]; renderModalCat(); }
+function toggleCatDraft(n){ const i=catDraft.indexOf(n); if(i>=0)catDraft.splice(i,1); else catDraft.push(n); renderModalCat(); }
+function cancelCatEdit(){ catEditing=false; renderModalCat(); }
+async function saveModalCats(){
+  const a=findA(modalId); if(!a) return;
+  if(!adminAuthed){ toast('관리자만 카테고리를 수정할 수 있어요'); return; }
+  const primary=a.category;
+  const extra=[...new Set(catDraft.map(n=>String(n).normalize('NFC').trim()).filter(Boolean).filter(n=>n.toLowerCase()!==primary.toLowerCase()))];
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/assets?id=eq.${a.id}`,{method:'PATCH',headers:{...SUPA_H,'content-type':'application/json'},body:JSON.stringify({extra_cats:extra})});
+    if(!r.ok) throw new Error((await r.text()).slice(0,120)||('save '+r.status));
+    catEditing=false;
+    REMOTE=await loadSupabase(); await rebuild();
+    buildCats(); render(); renderModalCat();
+    toast('카테고리를 저장했어요 (모두에게 반영)');
+  }catch(e){ toast('카테고리 저장 실패: '+e.message); }
+}
 
 /* ---------- Download ---------- */
 async function download(id){
