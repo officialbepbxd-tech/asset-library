@@ -519,6 +519,20 @@
   .field input::placeholder,.field textarea::placeholder{color:var(--fg-soft)}
   .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
   .field textarea{resize:vertical;min-height:70px}
+  .catpick{display:flex;flex-wrap:wrap;gap:8px}
+  .catpick-chip{border:1.5px solid var(--border);background:var(--bg-soft2);color:var(--fg);
+    border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;transition:all .12s}
+  .catpick-chip:hover{border-color:var(--accent)}
+  .catpick-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .catpick-chip i{font-style:normal;font-size:10px;font-weight:700;background:rgba(255,255,255,.28);
+    color:#fff;border-radius:999px;padding:1px 6px;line-height:1.5}
+  .catpick-empty{font-size:12px;color:var(--fg-soft)}
+  .catpick-add{display:flex;gap:8px;margin-top:10px;max-width:320px}
+  .catpick-add input{flex:1;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:13px;background:var(--bg-soft2);color:var(--fg)}
+  .catpick-addbtn{border:1px solid var(--border);background:var(--bg-soft2);color:var(--fg);
+    border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .catpick-addbtn:hover{border-color:var(--accent);color:var(--accent)}
   .pending-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:6px}
   .pend{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg-soft)}
   .pend img{width:100%;height:110px;object-fit:cover;display:block;background:var(--bg-soft2)}
@@ -725,9 +739,13 @@
       <div id="pendingArea" style="display:none;margin-top:18px">
         <div class="row">
           <div class="field">
-            <label>카테고리 (전체 적용)</label>
-            <input id="bulkCat" list="catList" placeholder="예: 로고 / 제품컷 / 배경 / 아이콘"/>
-            <datalist id="catList"></datalist>
+            <label>카테고리 (여러 개 선택 가능 · 처음 고른 것이 대표 카테고리)</label>
+            <div id="catPicker" class="catpick"></div>
+            <div class="catpick-add">
+              <input id="catNew" placeholder="새 카테고리 입력" onkeydown="if(event.key==='Enter'){event.preventDefault();addNewCat();}"/>
+              <button type="button" class="catpick-addbtn" onclick="addNewCat()">+ 추가</button>
+            </div>
+            <input type="hidden" id="bulkCat"/>
           </div>
           <div class="field">
             <label>공통 태그 (쉼표 구분, 전체 적용)</label>
@@ -975,7 +993,8 @@ async function loadSupabase(){
   const H=SUPA_H; // 로그인 사용자 토큰 사용
   const mkurl=sel=>`${SUPA_URL}/rest/v1/assets?select=${encodeURIComponent(sel)}&order=created_at.desc&limit=2000`;
   // 선택 컬럼(view_count, pinned)이 있으면 함께, 없으면(=SQL 미실행) 자동으로 빼고 재시도
-  let r=await fetch(mkurl(base+',view_count,pinned'),{headers:H});
+  let r=await fetch(mkurl(base+',view_count,pinned,extra_cats'),{headers:H});
+  if(!r.ok) r=await fetch(mkurl(base+',view_count,pinned'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base+',view_count'),{headers:H});
   if(!r.ok) r=await fetch(mkurl(base),{headers:H});
   if(!r.ok) throw new Error('supabase '+r.status);
@@ -991,6 +1010,7 @@ async function loadSupabase(){
       id:row.id,
       title:nfc(row.title||filename),
       category:nfc((row.categories&&row.categories.name)||'미분류'),
+      extraCats:(Array.isArray(row.extra_cats)?row.extra_cats:[]).map(nfc),
       tags,
       description:nfc(row.description||''),
       src:row.thumbnail_url||row.file_url,      // 그리드용 썸네일
@@ -1231,8 +1251,18 @@ function sanitizeTags(tags, assetId){
   });
 }
 async function supaUploadAsset(p, category, tags){
-  const catId=await getOrCreateCategory(category);
+  // 쉼표로 여러 카테고리 선택 가능 — 첫 번째=기본(저장 폴더·대표), 나머지=추가 카테고리
+  const catNames=String(category||'미분류').split(',').map(s=>s.trim()).filter(Boolean);
+  const primary=catNames[0]||'미분류';
+  const catId=await getOrCreateCategory(primary);
   const catSlug=(CATEGORIES.find(c=>c.id===catId)||{}).slug||'etc';
+  const extraCats=[];
+  for(const n of [...new Set(catNames.slice(1))]){
+    if(n.toLowerCase()===primary.toLowerCase()) continue;
+    await getOrCreateCategory(n);  // 카테고리 등록(이름 일관성)
+    const hit=CATEGORIES.find(c=>c.name.toLowerCase()===n.toLowerCase());
+    extraCats.push(hit?hit.name:n);
+  }
   const assetId=crypto.randomUUID();
   const ext=(p.ext||'png').toLowerCase();
   const origBlob=await shrinkOriginal(p.src, ext);
@@ -1241,8 +1271,17 @@ async function supaUploadAsset(p, category, tags){
   const thumbUrl=await supaUpload('asset-thumbnails',`${catSlug}/${assetId}.jpg`,thumbBlob,'image/jpeg');
   const row={id:assetId,title:p.title||p.filename,description:'',category_id:catId,
     thumbnail_url:thumbUrl,file_url:fileUrl,file_type:ext,file_size:origBlob.size,download_count:0};
-  const ar=await fetch(`${SUPA_URL}/rest/v1/assets`,{method:'POST',headers:{...SUPA_H,'content-type':'application/json',Prefer:'return=representation'},body:JSON.stringify(row)});
-  if(!ar.ok) throw new Error('assets '+ar.status+': '+(await ar.text()).slice(0,140));
+  if(extraCats.length) row.extra_cats=extraCats;
+  let ar=await fetch(`${SUPA_URL}/rest/v1/assets`,{method:'POST',headers:{...SUPA_H,'content-type':'application/json',Prefer:'return=representation'},body:JSON.stringify(row)});
+  if(!ar.ok){
+    const t=await ar.text();
+    if(row.extra_cats && /extra_cats/i.test(t)){  // 컬럼 미설정 → 추가 카테고리 빼고 재시도
+      delete row.extra_cats;
+      ar=await fetch(`${SUPA_URL}/rest/v1/assets`,{method:'POST',headers:{...SUPA_H,'content-type':'application/json',Prefer:'return=representation'},body:JSON.stringify(row)});
+      if(ar.ok) toast('⚠️ 추가 카테고리 저장 안 됨 — Supabase에 extra_cats 컬럼 추가 필요(안내 참고)');
+    }
+    if(!ar.ok) throw new Error('assets '+ar.status+': '+t.slice(0,140));
+  }
   // tags
   const links=[];
   // AI/수동 태그 + 원본 파일명 태그 → UUID/조각 필터 후 저장
@@ -1483,7 +1522,10 @@ window.addEventListener('hashchange',()=>{
 /* ---------- Helpers ---------- */
 function allCats(){
   const m=new Map();
-  ASSETS.forEach(a=>m.set(a.category,(m.get(a.category)||0)+1));
+  ASSETS.forEach(a=>{
+    m.set(a.category,(m.get(a.category)||0)+1);
+    (a.extraCats||[]).forEach(c=>{ if(c && c!==a.category) m.set(c,(m.get(c)||0)+1); }); // 멀티 카테고리
+  });
   return [...m.entries()].sort((a,b)=>b[1]-a[1]);
 }
 function topTags(){
@@ -1544,7 +1586,8 @@ function filtered(){
     // 검색어가 있으면 카테고리/태그 필터 무시하고 전체에서 검색 (검색창 우선)
     if(q) return assetMatchesQuery(a,q);
     const globalTag = state.tag && GLOBAL_TAGS.has(state.tag);  // 목업 등은 카테고리 무시
-    if(!globalTag && state.cat!=='전체' && a.category!==state.cat){
+    const inCat = a.category===state.cat || (a.extraCats||[]).includes(state.cat); // 멀티 카테고리 지원
+    if(!globalTag && state.cat!=='전체' && !inCat){
       // ilo 전체(태그 미선택)는 다른 카테고리의 일로 목업도 함께 표시
       const iloAll = state.cat==='ilo' && !state.tag && tagChipMatch(a,'목업');
       if(!iloAll) return false;
@@ -1860,7 +1903,7 @@ function openModal(id){
   modalId=id;
   document.getElementById('mImg').src=a.fullUrl||a.src;
   document.getElementById('mTitle').textContent=a.title;
-  document.getElementById('mCat').textContent=a.category;
+  document.getElementById('mCat').textContent=[a.category,...(a.extraCats||[])].join(' · ');
   tagEditing=false;renderModalTags();
   const fileLine=`${(a.ext||'').toUpperCase()||'—'}${a.fileSize?' · '+fmtSize(a.fileSize):''}`;
   document.getElementById('mSpecs').innerHTML=`
@@ -2352,11 +2395,31 @@ async function addFiles(files){
   }
   renderPending();
 }
+let selectedCats=[];
+const CAT_ORDER=['photo','illust','proposal','icon','ilo','logo'];
+function catPickList(){
+  const names=[...new Set([...(CATEGORIES||[]).map(c=>c.name), ...selectedCats])].filter(Boolean);
+  names.sort((a,b)=>{const ia=CAT_ORDER.indexOf(a),ib=CAT_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'ko');});
+  return names;
+}
+function renderCatPicker(){
+  const el=document.getElementById('catPicker'); if(!el) return;
+  const names=catPickList();
+  el.innerHTML = names.length ? names.map(n=>{
+    const on=selectedCats.includes(n), idx=selectedCats.indexOf(n);
+    const badge = on && selectedCats.length>1 ? `<i>${idx===0?'대표':idx+1}</i>` : '';
+    return `<button type="button" class="catpick-chip${on?' on':''}" onclick="toggleCat('${esc(n)}')">${esc(n)}${badge}</button>`;
+  }).join('') : '<span class="catpick-empty">카테고리 불러오는 중…</span>';
+  const hid=document.getElementById('bulkCat'); if(hid) hid.value=selectedCats.join(',');
+}
+function toggleCat(n){const i=selectedCats.indexOf(n);if(i>=0)selectedCats.splice(i,1);else selectedCats.push(n);renderCatPicker();}
+function addNewCat(){const inp=document.getElementById('catNew');if(!inp)return;const v=(inp.value||'').trim();if(!v)return;if(!selectedCats.some(x=>x.toLowerCase()===v.toLowerCase()))selectedCats.push(v);inp.value='';renderCatPicker();}
 function renderPending(){
   const area=document.getElementById('pendingArea');
   const list=document.getElementById('pendingList');
   if(pending.length===0){area.style.display='none';return;}
   area.style.display='block';
+  renderCatPicker();
   list.innerHTML=pending.map(p=>`
     <div class="pend">
       <img src="${p.src}"/>
@@ -2369,7 +2432,7 @@ function renderPending(){
 }
 function setPend(tmp,k,v){const p=pending.find(x=>x.tmp===tmp);if(p)p[k]=v;}
 function rmPend(tmp){pending=pending.filter(x=>x.tmp!==tmp);renderPending();}
-function clearPending(){pending=[];renderPending();document.getElementById('fileInput').value='';}
+function clearPending(){pending=[];selectedCats=[];renderPending();document.getElementById('fileInput').value='';}
 
 /* ============================================================
    AI 자동 태깅 (Anthropic Claude 비전) — UI/스켈레톤
@@ -3431,7 +3494,8 @@ async function runAiTagging(){
 
 async function commitPending(){
   if(pending.length===0)return;
-  const bulkCat=document.getElementById('bulkCat').value.trim()||'미분류';
+  const bulkCat=document.getElementById('bulkCat').value.trim();
+  if(!bulkCat){ toast('카테고리를 하나 이상 선택해 주세요'); return; }
   const bulkTags=document.getElementById('bulkTags').value.split(',').map(s=>s.trim()).filter(Boolean);
   const st=document.getElementById('aiTagStatus');
   const items=pending.map(p=>{
@@ -3459,7 +3523,7 @@ async function commitPending(){
     try{ REMOTE=await loadSupabase(); }catch(e){ console.warn('refresh 실패(업로드는 완료):',e); }
     await rebuild();
     clearPending();
-    document.getElementById('bulkCat').value='';document.getElementById('bulkTags').value='';
+    selectedCats=[];renderCatPicker();document.getElementById('bulkCat').value='';document.getElementById('bulkTags').value='';
     buildCats();buildTagRow();renderAdminList();render();buildMarquee();
     toast(`${items.length}개 에셋을 업로드했어요 (모두에게 공유됨)`);
     return;
@@ -3474,7 +3538,7 @@ async function commitPending(){
   }
   await rebuild();
   clearPending();
-  document.getElementById('bulkCat').value='';document.getElementById('bulkTags').value='';
+  selectedCats=[];renderCatPicker();document.getElementById('bulkCat').value='';document.getElementById('bulkTags').value='';
   buildCats();buildTagRow();renderAdminList();render();
   toast('에셋이 저장되었습니다 (로컬)');
 }
