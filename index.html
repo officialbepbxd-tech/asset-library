@@ -4,11 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Asset Library · 브랜드 에셋 라이브러리</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js"></script>
 <style>
   :root{
     --bg:#ffffff;
@@ -329,6 +332,20 @@
   #selectBar .cancel{background:rgba(255,255,255,.15);color:#fff}
   .card img{display:block;width:100%;height:auto;transition:.3s ease}
   .card:hover img{transform:scale(1.03)}
+  /* 첫 진입 스플래시 */
+  #splash{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;
+    transition:opacity .45s ease;opacity:1}
+  #splash.hide{opacity:0;pointer-events:none}
+  #splashLottie{width:120px;height:120px}
+  /* 이미지 로딩 전 shimmer (각 카드) */
+  @keyframes shimmer{0%{background-position:-180% 0}100%{background-position:180% 0}}
+  .card img.card-img{opacity:0;transition:opacity .4s ease;min-height:150px;
+    background:linear-gradient(100deg,#eef0f3 28%,#e3e6ec 48%,#eef0f3 68%);background-size:200% 100%;animation:shimmer 1.3s linear infinite}
+  .card img.card-img.loaded{opacity:1;min-height:0;background:none;animation:none}
+  /* 초기 스켈레톤 카드 */
+  .card.skel{pointer-events:none}
+  .card.skel .skel-img{width:100%;background:linear-gradient(100deg,#eef0f3 28%,#e3e6ec 48%,#eef0f3 68%);
+    background-size:200% 100%;animation:shimmer 1.3s linear infinite}
   .card .overlay{
     position:absolute;inset:0;
     background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0) 45%,rgba(0,0,0,0));
@@ -571,6 +588,9 @@
 </style>
 </head>
 <body>
+
+<!-- 첫 진입 스플래시 (물방울 로딩) -->
+<div id="splash"><div id="splashLottie"></div></div>
 
 <!-- ============ AUTH GATE (사내 로그인) ============ -->
 <div id="authGate">
@@ -916,6 +936,8 @@
   </div>
 </div>
 
+<script type="application/json" id="waterLottieData">{"v":"5.9.6","fr":29.9700012207031,"ip":0,"op":70.0000028511585,"w":78,"h":78,"nm":"WATER_Loading_wh_78px","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":3,"nm":"Null 1","sr":1,"ks":{"o":{"a":0,"k":0,"ix":11},"r":{"a":0,"k":0,"ix":10},"p":{"a":0,"k":[39,39,0],"ix":2,"l":2},"a":{"a":0,"k":[0,0,0],"ix":1,"l":2},"s":{"a":0,"k":[46,46,100],"ix":6,"l":2}},"ao":0,"ip":0,"op":70.0000028511585,"st":0,"bm":0},{"ddd":0,"ind":2,"ty":4,"nm":"Shape Layer 1","parent":1,"sr":1,"ks":{"o":{"a":0,"k":100,"ix":11},"r":{"a":0,"k":0,"ix":10},"p":{"a":0,"k":[0.258,-0.022,0],"ix":2,"l":2},"a":{"a":0,"k":[17.258,485.228,0],"ix":1,"l":2},"s":{"a":0,"k":[27,27,100],"ix":6,"l":2}},"ao":0,"shapes":[{"ty":"gr","it":[{"ind":0,"ty":"sh","ix":1,"ks":{"a":0,"k":{"i":[[81.15,-16.79],[-59.755,-75.924],[-48.817,26.625],[-16.074,27.072],[-35.102,28.978],[-41.867,-12.277],[18.72,-59.281],[40.5,-10.5],[58,96.5]],"o":[[-72.5,15],[42.5,54],[32.392,-17.667],[19,-32],[27.49,-22.694],[66.5,19.5],[-7.971,25.241],[-64.466,16.713],[-60.365,-100.435]],"v":[[-154,373.5],[-218,559],[-59.392,586.167],[21,493],[91.01,393.694],[194,374.5],[272.224,523.755],[195,598.5],[20.5,494.5]],"c":true},"ix":2},"nm":"Path 1","mn":"ADBE Vector Shape - Group","hd":false},{"ty":"st","c":{"a":0,"k":[0,0.600000023842,1,1],"ix":3},"o":{"a":0,"k":100,"ix":4},"w":{"a":0,"k":95,"ix":5},"lc":2,"lj":1,"ml":4,"bm":0,"nm":"Stroke 1","mn":"ADBE Vector Graphic - Stroke","hd":false},{"ty":"tr","p":{"a":0,"k":[0,0],"ix":2},"a":{"a":0,"k":[0,0],"ix":1},"s":{"a":0,"k":[100,100],"ix":3},"r":{"a":0,"k":0,"ix":6},"o":{"a":0,"k":100,"ix":7},"sk":{"a":0,"k":0,"ix":4},"sa":{"a":0,"k":0,"ix":5},"nm":"Transform"}],"nm":"Shape 1","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group","hd":false},{"ty":"tm","s":{"a":0,"k":40,"ix":1},"e":{"a":0,"k":0,"ix":2},"o":{"a":1,"k":[{"i":{"x":[0.833],"y":[0.833]},"o":{"x":[0.167],"y":[0.167]},"t":0,"s":[0]},{"t":70.0000028511585,"s":[360]}],"ix":3},"m":1,"ix":2,"nm":"Trim Paths 1","mn":"ADBE Vector Filter - Trim","hd":false}],"ip":0,"op":70.0000028511585,"st":0,"ct":1,"bm":0},{"ddd":0,"ind":3,"ty":4,"nm":"line_03 Outlines","parent":1,"sr":1,"ks":{"o":{"a":0,"k":10,"ix":11},"r":{"a":0,"k":0,"ix":10},"p":{"a":0,"k":[0.124,-0.164,0],"ix":2,"l":2},"a":{"a":0,"k":[310.366,169.357,0],"ix":1,"l":2},"s":{"a":0,"k":[27,27,100],"ix":6,"l":2}},"ao":0,"shapes":[{"ty":"gr","it":[{"ind":0,"ty":"sh","ix":1,"ks":{"a":0,"k":{"i":[[30.77,-32.249],[-5.769,-48.162],[-39.395,-26.331],[-0.859,-0.551],[-52.962,32.244],[-1.082,0.693],[13.581,21.168],[21.167,-13.58],[23.298,21.605],[0,21.228],[-10,13],[-16.802,6.361],[-19.557,-7.879],[-9.565,-13.564],[-29.983,-42.518],[-48.473,-3.974],[-33.832,35.009],[5.638,48.358],[39.543,26.432],[0.86,0.553],[52.963,-32.243],[0,0],[1.084,-0.694],[-13.579,-21.168],[-20.817,11.486],[-15.568,0],[0,-39.519],[16.422,-13.111],[5.213,2.981],[7.899,11.199],[30.351,43.038],[48.379,3.502],[3.901,0]],"o":[[-33.485,35.094],[5.647,47.149],[0.84,0.57],[52.375,33.604],[1.099,-0.655],[21.167,-13.58],[-13.58,-21.167],[-27.983,17.953],[-14.579,-13.216],[0,-16.547],[10,-12],[12.096,-4.095],[15.195,5.987],[29.983,42.517],[27.682,39.982],[48.523,3.979],[33.831,-35.011],[-5.518,-47.345],[-0.841,-0.571],[-52.376,-33.602],[0,0],[-1.102,0.656],[-21.168,13.581],[13.026,20.303],[11.745,-8.442],[39.519,0],[0,22.647],[-38.374,28.115],[-11.498,-7.119],[-30.35,-43.038],[-28.079,-39.552],[-3.922,-0.283],[-44.235,-0.001]],"v":[[-260.58,-112.152],[-304.347,19.324],[-233.312,135.057],[-230.766,136.74],[-58.581,138.757],[-55.306,136.74],[-41.57,73.824],[-104.486,60.087],[-191.552,52.393],[-215.29,-1.141],[-200.124,-44.98],[-166.322,-68.341],[-117.319,-66.967],[-80.408,-35.062],[9.538,92.485],[129.831,161.92],[259.936,112.898],[304.478,-18.809],[233.387,-135.053],[230.837,-136.742],[58.652,-138.758],[58.658,-138.761],[55.377,-136.742],[41.639,-73.824],[101.924,-58.532],[143.632,-71.962],[215.188,-0.406],[188.233,55.529],[109.928,62.768],[80.487,35.066],[-10.563,-94.048],[-131.304,-162.04],[-143.048,-162.464]],"c":true},"ix":2},"nm":"Path 1","mn":"ADBE Vector Shape - Group","hd":false},{"ty":"fl","c":{"a":0,"k":[0,0,0,1],"ix":4},"o":{"a":0,"k":100,"ix":5},"r":1,"bm":0,"nm":"Fill 1","mn":"ADBE Vector Graphic - Fill","hd":false},{"ty":"tr","p":{"a":0,"k":[310.366,171.251],"ix":2},"a":{"a":0,"k":[0,0],"ix":1},"s":{"a":0,"k":[100,100],"ix":3},"r":{"a":0,"k":0,"ix":6},"o":{"a":0,"k":100,"ix":7},"sk":{"a":0,"k":0,"ix":4},"sa":{"a":0,"k":0,"ix":5},"nm":"Transform"}],"nm":"Group 1","np":2,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group","hd":false}],"ip":0,"op":71.0000028918893,"st":0,"ct":1,"bm":0}],"markers":[]}
+</script>
 <script>
 /* ============================================================
    Asset Library — single-file app
@@ -1512,9 +1534,34 @@ function syncSearch(val,from){
   searchRenderTimer=setTimeout(render,90);
 }
 
+/* ---------- 첫 진입 스플래시 (물방울, ~1.6초) ---------- */
+(function(){
+  const sp=document.getElementById('splash'); if(!sp) return;
+  try{
+    if(window.lottie){
+      lottie.loadAnimation({container:document.getElementById('splashLottie'),renderer:'svg',loop:true,autoplay:true,
+        animationData:JSON.parse(document.getElementById('waterLottieData').textContent)});
+    }
+  }catch(e){}
+  setTimeout(()=>{ sp.classList.add('hide'); setTimeout(()=>{ if(sp&&sp.remove) sp.remove(); },500); }, 1200);
+})();
+
+/* ---------- 로딩 스켈레톤 ---------- */
+function showGridLoader(){
+  const box=document.getElementById('gridLoader'); if(box) box.style.display='none';
+  const grid=document.getElementById('grid'); if(!grid) return;
+  const hs=[190,250,200,300,160,270,210,290,180,240,170,260,220,195];
+  grid.style.display='';
+  grid.innerHTML=hs.map(h=>`<div class="card skel"><div class="skel-img" style="height:${h}px"></div></div>`).join('');
+}
+function hideGridLoader(){ /* render()가 그리드를 실제 카드로 교체함 */ }
+
 /* ---------- Init ---------- */
 async function init(){
   await openDB();
+  // 새로고침 시 브라우저가 복원한 검색어 제거 (항상 빈 상태로 시작)
+  state.q='';
+  ['heroSearch','search'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   buildCarousel();
   const heroEl=document.getElementById('heroSearch');
   const heroInput=()=>{ if(Date.now()-lastApplyTs<500){ heroEl.value=state.q; return; } syncSearch(heroEl.value,'hero'); clearTimeout(panelTimer); panelTimer=setTimeout(renderHeroPanel,200); };
@@ -1527,7 +1574,8 @@ async function init(){
   const local=await dbAll();
   ASSETS=local.filter(a=>!a.sample);
   buildCats(); buildTagRow(); refreshBell();
-  if(ASSETS.length) render();   // 실제 로컬 에셋이 있을 때만 그림 (없으면 빈 화면 → Supabase 로드 후 채움)
+  if(ASSETS.length) render();   // 실제 로컬 에셋이 있을 때만 그림
+  else showGridLoader();        // 보여줄 로컬 에셋이 없으면 물방울 로딩 애니메이션
 
   // 2) Supabase 불러오기
   try{
@@ -1544,6 +1592,7 @@ async function init(){
     for(const a of seedAssets()) await dbPut(a);
   }
   await rebuild();
+  hideGridLoader();
   buildCats(); buildTagRow(); render(); refreshBell(); buildMarquee();
   openFromHash(); // 공유 링크(#asset=id)로 접속 시 해당 에셋 열기
 }
@@ -1682,7 +1731,7 @@ function render(){
   grid.innerHTML=list.map(a=>`
     <div class="card ${selectMode&&selectedIds.has(a.id)?'sel':''}" onclick="cardClick('${a.id}')">
       <div class="card-check">✓</div>
-      <img src="${a.src}" alt="${esc(a.title)}" loading="lazy"/>
+      <img class="card-img" src="${a.src}" alt="${esc(a.title)}" loading="lazy" onload="this.classList.add('loaded')" onerror="this.classList.add('loaded')"/>
       <button class="ov-fav ${isFav(a.id)?'on':''}" title="좋아요" onclick="event.stopPropagation();toggleFav('${a.id}')">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.7c-.25 0-.5-.09-.69-.26C6.36 16.1 3 13.05 3 9.28 3 6.62 5.02 4.6 7.6 4.6c1.55 0 3.04.72 4 1.94.96-1.22 2.45-1.94 4-1.94 2.58 0 4.6 2.02 4.6 4.68 0 3.77-3.36 6.82-8.31 11.16-.19.17-.44.26-.69.26z"/></svg>
       </button>
@@ -1694,6 +1743,8 @@ function render(){
         <div class="ov-cat">${esc(a.category)}</div>
       </div>
     </div>`).join('');
+  // 캐시된 이미지는 onload가 안 뜰 수 있어 즉시 표시 처리
+  grid.querySelectorAll('img.card-img').forEach(im=>{ if(im.complete && im.naturalWidth>0) im.classList.add('loaded'); });
 }
 
 /* ---------- Favorites ---------- */
@@ -2287,7 +2338,7 @@ function openAdmin(){
   }
   window.scrollTo(0,0);
 }
-function goHome(){ setView('home'); }
+function goHome(){ clearSearchInput(); state.cat='전체'; state.tag=null; setView('home'); buildCats(); buildTagRow(); render(); }
 function logoHome(){ history.replaceState(null,'',location.pathname+location.search); location.reload(); }
 function logoutAdmin(){ doLogout(); } // 완전 로그아웃
 function showAdminBody(){
